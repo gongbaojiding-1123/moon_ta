@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - name: Check (deny warnings)
+        run: moon check --deny-warn
+      - name: Test
+        run: moon test
+      - name: Test (JS backend)
+        run: moon test --target js
+      - name: Run demo
+        run: moon run cmd/main
