@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn analyze_execution(ExecutionResult) -> RiskReport
+
 pub fn atr(Array[Candle], Int32) -> Array[Double?]
 
 pub fn backtest_signals(Array[Double], Array[Signal]) -> BacktestStats
@@ -20,11 +22,15 @@ pub fn cross_over(Array[Double?], Array[Double?]) -> Array[Bool]
 
 pub fn cross_under(Array[Double?], Array[Double?]) -> Array[Bool]
 
+pub fn dense_to_optional(Array[Double]) -> Array[Double?]
+
 pub fn ema(Array[Double], Int32) -> Array[Double?]
 
 pub fn evaluate_equity_curve(Array[Double]) -> BacktestStats
 
 pub fn highs(Array[Candle]) -> Array[Double]
+
+pub fn kelly_fraction(Double, Double, Double, Double) -> Double
 
 pub fn keltner_channel(Array[Candle], Int32, Int32, Double) -> Array[BandPoint?]
 
@@ -40,17 +46,29 @@ pub fn roc(Array[Double], Int32) -> Array[Double?]
 
 pub fn rsi(Array[Double], Int32) -> Array[Double?]
 
+pub fn run_execution(Array[Candle], Array[Signal], ExecutionConfig) -> ExecutionResult
+
+pub fn signals_from_dense_series(Array[Double], Array[Double]) -> Array[Signal]
+
+pub fn signals_from_external_series(Array[Double?], Array[Double?]) -> Array[Signal]
+
 pub fn sma(Array[Double], Int32) -> Array[Double?]
 
 pub fn sma_crossover_signals(Array[Double], Int32, Int32) -> Array[Signal]
 
 pub fn stochastic(Array[Candle], Int32, Int32) -> Array[StochPoint?]
 
+pub fn threshold_signals(Array[Double?], Double, Double) -> Array[Signal]
+
 pub fn true_range(Array[Candle]) -> Array[Double]
+
+pub fn volatility_target_size(Double, Double, Double, Double) -> Double
 
 pub fn volumes(Array[Candle]) -> Array[Double]
 
 pub fn vwap(Array[Candle]) -> Array[Double?]
+
+pub fn walk_forward_sma(Array[Candle], Array[Int32], Array[Int32], Int32, Int32, ExecutionConfig) -> WalkForwardReport
 
 pub fn williams_r(Array[Candle], Int32) -> Array[Double?]
 
@@ -101,10 +119,44 @@ pub fn EmaStream::next(Self, Double) -> Double?
 pub fn EmaStream::value(Self) -> Double?
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ExecutionConfig {
+  commission_bps : Double
+  slippage_bps : Double
+  stop_loss_pct : Double
+  take_profit_pct : Double
+  t_plus_one : Bool
+  position_fraction : Double
+}
+pub fn ExecutionConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExecutionResult {
+  equity_curve : Array[Double]
+  trades : Array[TradeRecord]
+  total_fees : Double
+}
+
+#derive(Eq, @debug.Debug)
 pub struct MacdPoint {
   macd : Double
   signal : Double
   histogram : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub struct RiskReport {
+  total_return : Double
+  sharpe_ratio : Double
+  sortino_ratio : Double
+  calmar_ratio : Double
+  max_drawdown : Double
+  max_dd_duration : Int32
+  win_rate : Double
+  profit_factor : Double
+  expectancy : Double
+  max_consecutive_losses : Int32
+  total_trades : Int32
+  total_fees : Double
 }
 
 pub struct RsiStream {
@@ -145,6 +197,35 @@ pub fn SmaStream::value(Self) -> Double?
 pub struct StochPoint {
   k : Double
   d : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TradeRecord {
+  entry_bar : Int32
+  exit_bar : Int32
+  entry_price : Double
+  exit_price : Double
+  net_return : Double
+  holding_bars : Int32
+  exit_reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub struct WalkForwardFold {
+  fold_index : Int32
+  best_fast : Int32
+  best_slow : Int32
+  train_return : Double
+  test_return : Double
+  test_max_dd : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub struct WalkForwardReport {
+  folds : Array[WalkForwardFold]
+  avg_train_return : Double
+  avg_test_return : Double
+  out_of_sample_win_folds : Int32
 }
 
 // Type aliases
