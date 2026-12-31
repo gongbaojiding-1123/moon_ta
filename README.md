@@ -1,95 +1,53 @@
 # moon_ta
 
-**纯 MoonBit 零依赖金融技术分析与流式指标引擎**  
-*Zero-dependency Financial Technical Analysis & Streaming Indicator Engine in Pure MoonBit.*
+**纯 MoonBit 零依赖事件驱动量化回测、风控评估与 Walk-Forward 验证框架**  
+*Zero-dependency Event-Driven Backtesting, Risk Analytics & Walk-Forward Validation Engine in Pure MoonBit.*
 
-[![CI](https://github.com/OWNER/moon_ta/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/moon_ta/actions/workflows/ci.yml)
+[![CI](https://github.com/gongbaojiding-1123/moon_ta/actions/workflows/ci.yml/badge.svg)](https://github.com/gongbaojiding-1123/moon_ta/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 ---
 
-## 简介 / Overview
+## 与 `yiii0012/moontalib` 的复用边界与新增能力
 
-`moon_ta` 是一个面向股票、期货与加密货币行情分析场景的开源技术分析库，完全使用 **MoonBit** 编写，**零外部依赖**。
+> **重要说明（回应评审意见）**：社区已有 `yiii0012/moontalib`（[moontalib-v01](https://github.com/yiii0012/moontalib-v01)）提供 TA-Lib 风格的批量与流式技术指标计算。本项目 **不以重复实现指标为目标**，而是聚焦于指标之上的 **回测撮合、风控评估、仓位管理与样本外验证层**：
 
-- **双模式计算**：同时支持面向历史回测的**批量数组 API**，以及面向实时行情推送的**有状态流式 API**（`SmaStream` / `EmaStream` / `RsiStream`）。
-- **跨后端编译**：可直接编译运行在 **Wasm / Wasm-GC / JavaScript / Native** 上，适合浏览器端 K 线图表、Node.js 服务、边缘计算以及 AI 量化 Agent 的本地计算底座。
-- **边界安全**：所有函数对空数组、非法周期（`period <= 0` 或 `period > len`）、零波动（标准差为 0 / 零亏损 RSI = 100）、零成交量等边界情况均有确定性处理，不会除零或越界崩溃。
-- **自带信号与回测评估**：内置金叉/死叉信号检测与收益曲线统计（总收益率、最大回撤、夏普比率、胜率、盈亏比、交易次数）。
-
----
-
-## 支持指标清单 / Supported Indicators
-
-| 分类 | 函数 / 类型 | 说明 |
+| 层级 | `yiii0012/moontalib` | `moon_ta`（本项目核心新增） |
 | :--- | :--- | :--- |
-| **均线 (MA)** | `sma(values, period)` / `SmaStream` | 简单移动平均线（批量 & O(1) 流式） |
-| | `ema(values, period)` / `EmaStream` | 指数移动平均线（批量 & O(1) 流式） |
-| | `wma(values, period)` | 加权移动平均线 |
-| | `vwap(candles)` | 成交量加权平均价 |
-| **动量/震荡** | `rsi(values, period)` / `RsiStream` | 相对强弱指标（Wilder 平滑，批量 & 流式） |
-| | `macd(values, fast, slow, signal)` | 指数平滑异同移动平均线（含 DIF / DEA / Histogram） |
-| | `stochastic(candles, k_period, d_period)` | 随机指标（KD） |
-| | `roc(values, period)` | 变动率指标（百分比） |
-| | `cci(candles, period)` | 顺势指标（基于 0.015 常数） |
-| | `williams_r(candles, period)` | 威廉指标（%R，范围 -100 ~ 0） |
-| **波动率/通道** | `true_range(candles)` | 真实波幅（TR） |
-| | `atr(candles, period)` | 平均真实波幅（Wilder 平滑） |
-| | `bollinger_bands(values, period, mult)` | 布林带（上轨/中轨/下轨/带宽/%B） |
-| | `keltner_channel(candles, ema_p, atr_p, mult)` | 肯特纳通道（EMA ± mult × ATR） |
-| **成交量** | `obv(candles)` | 能量潮指标 |
-| | `mfi(candles, period)` | 资金流量指标（0 ~ 100） |
-| **策略/回测** | `cross_over` / `cross_under` | 序列上穿 / 下穿检测 |
-| | `sma_crossover_signals(closes, fast, slow)` | 双均线金叉/死叉交易信号 |
-| | `evaluate_equity_curve(equity)` | 收益曲线评估（总收益/最大回撤/夏普） |
-| | `backtest_signals(closes, signals)` | 单边多头回测统计（含胜率/盈亏比/交易次数） |
+| 批量/流式指标（SMA/EMA/RSI/MACD 等） | ✅ 已有 | 作为内置轻量兜底，**可通过 `adapter.mbt` 直接接入外部指标序列** |
+| **外部指标适配器（`adapter.mbt`）** | ❌ | ✅ `signals_from_external_series` / `signals_from_dense_series`（自动处理 `NaN` 预热期）/ `threshold_signals` |
+| **事件驱动撮合引擎（`execution.mbt`）** | ❌ | ✅ 双边手续费（bps）、滑点、止损/止盈、`T+1` 交易限制、逐笔 `TradeRecord` 与退出原因 |
+| **组合风控与仓位（`risk.mbt`）** | ❌ | ✅ `Sortino`、`Calmar`、最大回撤持续期（bars）、最大连亏、期望收益、分数凯利仓位 `kelly_fraction`、ATR 波动率目标仓位 `volatility_target_size` |
+| **防过拟合滚动验证（`walk_forward.mbt`）** | ❌ | ✅ 严格时间顺序 `Walk-Forward` 训练集寻优 + 样本外测试集评估 |
 
 ---
 
 ## 快速开始 / Quick Start
 
-确保已安装 [MoonBit 工具链](https://www.moonbitlang.cn/download/)：
-
 ```bash
-# 类型与静态检查
-moon check
-
-# 运行全部单元测试
+moon check --deny-warn
 moon test
-
-# 验证 JavaScript 后端测试
 moon test --target js
-
-# 运行 40 根 K 线完整指标与回测演示
 moon run cmd/main
 ```
 
 ---
 
-## 使用示例 / Usage Example
+## 使用示例：接入外部指标 → 真实成本撮合 → 风控报告
 
 ```moonbit
-fn example() -> Unit {
-  let closes : Array[Double] = [
-    10.0, 10.5, 10.2, 10.8, 11.2, 11.0, 11.6, 12.1, 11.9, 12.5,
-  ]
+// 1. 直接接入任意外部指标库（如 yiii0012/moontalib）产出的序列，无需重写指标层
+let signals = @ta.signals_from_dense_series(external_fast_ma, external_slow_ma)
 
-  // 批量计算 SMA(5) 与 RSI(6)
-  let sma5 = sma(closes, 5)
-  let rsi6 = rsi(closes, 6)
+// 2. 运行含双边手续费(5bps)、滑点(5bps)、5%止损、12%止盈与 A 股 T+1 限制的撮合回测
+let cfg = @ta.ExecutionConfig::default()
+let exec_res = @ta.run_execution(candles, signals, cfg)
 
-  // 有状态流式计算（与批量结果完全一致）
-  let stream = SmaStream::new(5)
-  let latest = stream.next(12.5)
+// 3. 输出 Sortino / Calmar / 回撤持续期 / 最大连亏等完整风控报告
+let report = @ta.analyze_execution(exec_res)
 
-  // 双均线金叉/死叉信号 + 回测评估
-  let signals = sma_crossover_signals(closes, 2, 5)
-  let stats = backtest_signals(closes, signals)
-  println("Return: \{stats.total_return}, MaxDD: \{stats.max_drawdown}")
-  ignore(sma5)
-  ignore(rsi6)
-  ignore(latest)
-}
+// 4. 运行 Walk-Forward 滚动样本外验证防过拟合
+let wf = @ta.walk_forward_sma(candles, [2, 3, 4], [6, 9, 12], 28, 12, cfg)
 ```
 
 ---
@@ -101,27 +59,16 @@ moon_ta/
 ├── moon.mod                # 模块元数据（Apache-2.0）
 ├── moon.pkg                # 库包配置
 ├── pkg.generated.mbti      # 自动生成的包接口签名
-├── types.mbt               # 数据结构定义（Candle, Signal, BandPoint, BacktestStats 等）
-├── ma.mbt                  # 均线家族 + SmaStream / EmaStream
-├── momentum.mbt            # RSI / RsiStream / MACD / Stochastic / ROC / CCI / Williams %R
-├── volatility.mbt          # TR / ATR / Bollinger Bands / Keltner Channel
-├── volume.mbt              # OBV / MFI
-├── strategy.mbt            # 交叉检测、双均线信号、回测统计引擎
-├── ta_test.mbt             # 单元测试（数值基准、流式等价性、边界条件）
-├── cmd/main/               # 可运行 CLI 演示程序
-├── .github/workflows/ci.yml# GitHub Actions 自动检查/测试/演示
-├── LICENSE                 # Apache-2.0 许可证
-└── SUBMISSION_GUIDE.md     # 赛事报名与提交指南
+├── adapter.mbt             # 外部指标库适配层（复用边界）
+├── execution.mbt           # 事件驱动撮合引擎（手续费/滑点/止损止盈/T+1）
+├── risk.mbt                # 风控分析（Sortino/Calmar/回撤期）与仓位管理（Kelly/ATR）
+├── walk_forward.mbt        # Walk-Forward 滚动样本外防过拟合验证
+├── types.mbt               # 基础数据结构（Candle, Signal, BacktestStats 等）
+├── ma.mbt / momentum.mbt / volatility.mbt / volume.mbt / strategy.mbt  # 零依赖内置参考实现
+├── ta_test.mbt             # 16 项单元测试（含适配器、撮合成本、止损止盈、风控与滚动验证）
+├── cmd/main/               # 端到端实战案例 CLI（外部指标接入 + Walk-Forward 验证）
+└── .github/workflows/ci.yml# GitHub Actions 全绿 CI
 ```
-
----
-
-## 数学约定 / Conventions
-
-- **预热期（Warmup）**：指标尚未凑够周期的数据点统一返回 `None`（即 `Array[Double?]`），保证输出数组与输入数组**等长对齐**，避免错位。
-- **RSI 与 ATR**：采用经典的 **Wilder's Smoothing** 平滑方法。
-- **布林带**：采用样本/总体一致的 `std_dev`（与标准 K 线图库约定一致，使用总体方差 `N`）计算，并同时返回 `bandwidth` 与 `percent_b`。
-- **夏普比率**：按周期收益率均值 / 样本标准差计算（未年化，无风险利率设为 0，避免硬编码交易日假设）。
 
 ---
 
