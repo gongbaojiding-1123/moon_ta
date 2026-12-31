@@ -70,7 +70,6 @@ test "ema batch and streaming equivalence" {
   assert_opt_close(out[0], None)
   assert_opt_close(out[1], None)
   assert_opt_close(out[2], Some(11.0))
-  // k = 2/(3+1) = 0.5 -> next = (13 - 11)*0.5 + 11 = 12
   assert_opt_close(out[3], Some(12.0))
   assert_opt_close(out[4], Some(13.0))
   assert_opt_close(out[5], Some(14.0))
@@ -270,4 +269,170 @@ test "crossover signals and backtest statistics" {
   assert_close(bt.win_rate, 1.0)
   assert_close(bt.total_return, 1.25)
   assert_close(bt.max_drawdown, 0.0)
+}
+
+///|
+test "adapter converts external dense and optional series to signals" {
+  let nan = 0.0 / 0.0
+  let ext_fast : Array[Double] = [nan, 10.0, 10.0, 12.0, 9.0]
+  let ext_slow : Array[Double] = [nan, 10.5, 10.0, 11.0, 10.0]
+  let sigs = @moon_ta.signals_from_dense_series(ext_fast, ext_slow)
+  assert_eq(sigs.length(), 5)
+  assert_true(sigs[3] is @moon_ta.Buy)
+  assert_true(sigs[4] is @moon_ta.Sell)
+
+  let osc : Array[Double?] = [None, Some(25.0), Some(50.0), Some(78.0)]
+  let osc_sigs = @moon_ta.threshold_signals(osc, 30.0, 70.0)
+  assert_true(osc_sigs[0] is @moon_ta.Neutral)
+  assert_true(osc_sigs[1] is @moon_ta.Buy)
+  assert_true(osc_sigs[3] is @moon_ta.Sell)
+}
+
+///|
+test "execution engine applies commissions and slippage" {
+  let candles : Array[@moon_ta.Candle] = [
+    @moon_ta.Candle::new(100.0, 101.0, 99.0, 100.0, 1000.0),
+    @moon_ta.Candle::new(100.0, 111.0, 99.0, 110.0, 1000.0),
+    @moon_ta.Candle::new(110.0, 112.0, 109.0, 110.0, 1000.0),
+  ]
+  let signals : Array[@moon_ta.Signal] = [
+    @moon_ta.Buy,
+    @moon_ta.Sell,
+    @moon_ta.Neutral,
+  ]
+  let zero_cfg : @moon_ta.ExecutionConfig = {
+    commission_bps: 0.0,
+    slippage_bps: 0.0,
+    stop_loss_pct: 0.0,
+    take_profit_pct: 0.0,
+    t_plus_one: true,
+    position_fraction: 1.0,
+  }
+  let cost_cfg : @moon_ta.ExecutionConfig = {
+    commission_bps: 10.0,
+    slippage_bps: 10.0,
+    stop_loss_pct: 0.0,
+    take_profit_pct: 0.0,
+    t_plus_one: true,
+    position_fraction: 1.0,
+  }
+  let r0 = @moon_ta.run_execution(candles, signals, zero_cfg)
+  let r1 = @moon_ta.run_execution(candles, signals, cost_cfg)
+  assert_close(r0.equity_curve[2], 1.1)
+  assert_true(r1.equity_curve[2] < r0.equity_curve[2])
+  assert_true(r1.total_fees > 0.0)
+}
+
+///|
+test "execution engine stop-loss, take-profit, and T+1 exit reasons" {
+  let candles : Array[@moon_ta.Candle] = [
+    @moon_ta.Candle::new(100.0, 100.0, 100.0, 100.0, 1000.0),
+    @moon_ta.Candle::new(100.0, 100.0, 93.0, 94.0, 1000.0),
+    @moon_ta.Candle::new(94.0, 96.0, 94.0, 95.0, 1000.0),
+  ]
+  let signals : Array[@moon_ta.Signal] = [
+    @moon_ta.Buy,
+    @moon_ta.Neutral,
+    @moon_ta.Neutral,
+  ]
+  let sl_cfg : @moon_ta.ExecutionConfig = {
+    commission_bps: 0.0,
+    slippage_bps: 0.0,
+    stop_loss_pct: 0.05,
+    take_profit_pct: 0.15,
+    t_plus_one: true,
+    position_fraction: 1.0,
+  }
+  let sl_res = @moon_ta.run_execution(candles, signals, sl_cfg)
+  assert_eq(sl_res.trades.length(), 1)
+  assert_eq(sl_res.trades[0].exit_reason, "STOP_LOSS")
+  assert_eq(sl_res.trades[0].exit_bar, 1)
+
+  let tp_candles : Array[@moon_ta.Candle] = [
+    @moon_ta.Candle::new(100.0, 100.0, 100.0, 100.0, 1000.0),
+    @moon_ta.Candle::new(100.0, 114.0, 100.0, 112.0, 1000.0),
+  ]
+  let tp_res = @moon_ta.run_execution(
+    tp_candles,
+    [@moon_ta.Buy, @moon_ta.Neutral],
+    {
+      commission_bps: 0.0,
+      slippage_bps: 0.0,
+      stop_loss_pct: 0.05,
+      take_profit_pct: 0.10,
+      t_plus_one: true,
+      position_fraction: 1.0,
+    },
+  )
+  assert_eq(tp_res.trades[0].exit_reason, "TAKE_PROFIT")
+}
+
+///|
+test "risk analytics and position sizing" {
+  let res : @moon_ta.ExecutionResult = {
+    equity_curve: [1.0, 1.1, 0.99, 0.95, 1.05, 1.15],
+    trades: [
+      {
+        entry_bar: 0,
+        exit_bar: 1,
+        entry_price: 100.0,
+        exit_price: 110.0,
+        net_return: 0.10,
+        holding_bars: 1,
+        exit_reason: "SIGNAL",
+      },
+      {
+        entry_bar: 2,
+        exit_bar: 3,
+        entry_price: 100.0,
+        exit_price: 95.0,
+        net_return: -0.05,
+        holding_bars: 1,
+        exit_reason: "STOP_LOSS",
+      },
+      {
+        entry_bar: 3,
+        exit_bar: 4,
+        entry_price: 95.0,
+        exit_price: 90.0,
+        net_return: -0.0526,
+        holding_bars: 1,
+        exit_reason: "STOP_LOSS",
+      },
+    ],
+    total_fees: 0.003,
+  }
+  let report = @moon_ta.analyze_execution(res)
+  assert_eq(report.total_trades, 3)
+  assert_eq(report.max_consecutive_losses, 2)
+  assert_eq(report.max_dd_duration, 3)
+  assert_true(report.max_drawdown > 0.13)
+  assert_true(report.sortino_ratio != 0.0)
+  assert_true(report.calmar_ratio > 0.0)
+
+  let k = @moon_ta.kelly_fraction(0.55, 0.10, 0.05, 0.50)
+  assert_close(k, 0.325)
+  let vs = @moon_ta.volatility_target_size(2.0, 100.0, 0.01, 0.8)
+  assert_close(vs, 0.5)
+}
+
+///|
+test "walk_forward_sma runs rolling out-of-sample folds" {
+  let candles : Array[@moon_ta.Candle] = []
+  for i = 0; i < 60; i = i + 1 {
+    let base = 100.0 + (i % 12).to_double() * 0.8 + i.to_double() * 0.25
+    candles.push(
+      @moon_ta.Candle::new(base - 0.3, base + 1.0, base - 1.0, base, 1000.0),
+    )
+  }
+  let wf = @moon_ta.walk_forward_sma(
+    candles,
+    [2, 3],
+    [5, 8],
+    24,
+    12,
+    @moon_ta.ExecutionConfig::default(),
+  )
+  assert_eq(wf.folds.length(), 3)
+  assert_true(wf.folds[0].best_slow > wf.folds[0].best_fast)
 }
