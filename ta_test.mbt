@@ -436,3 +436,56 @@ test "walk_forward_sma runs rolling out-of-sample folds" {
   assert_eq(wf.folds.length(), 3)
   assert_true(wf.folds[0].best_slow > wf.folds[0].best_fast)
 }
+
+///|
+test "parse_ohlcv_csv handles headers, crlf, and malformed lines" {
+  let raw = "date,open,high,low,close,volume\r\n" +
+    "2026-01-02,10.00,10.50,9.80,10.25,12345.0\r\n" +
+    "\r\n" +
+    "bad,row,only\r\n" +
+    "2026-01-03,10.25,10.00,10.50,10.10,1000.0\r\n" +
+    "2026-01-04, 10.20 , 10.80 , 10.10 , 10.60 , 25000.5 \n"
+  let bars = @moon_ta.parse_ohlcv_csv(raw)
+  assert_eq(bars.length(), 2)
+  assert_eq(bars[0].date, "2026-01-02")
+  assert_close(bars[0].candle.open, 10.0)
+  assert_close(bars[0].candle.high, 10.5)
+  assert_close(bars[0].candle.low, 9.8)
+  assert_close(bars[0].candle.close, 10.25)
+  assert_close(bars[0].candle.volume, 12345.0)
+  assert_eq(bars[1].date, "2026-01-04")
+  let candles = @moon_ta.csv_bars_to_candles(bars)
+  assert_eq(candles.length(), 2)
+  assert_close(candles[1].close, 10.6)
+}
+
+///|
+test "buy_and_hold, donchian breakout, and compare_strategies ranking" {
+  let bh = @moon_ta.buy_and_hold_signals(4)
+  assert_eq(bh.length(), 4)
+  assert_eq(bh[0], @moon_ta.Signal::Buy)
+  assert_eq(bh[1], @moon_ta.Signal::Neutral)
+  assert_eq(@moon_ta.buy_and_hold_signals(0).length(), 0)
+
+  let candles : Array[@moon_ta.Candle] = [
+    @moon_ta.Candle::new(10.0, 10.2, 9.8, 10.0, 100.0),
+    @moon_ta.Candle::new(10.0, 10.3, 9.9, 10.1, 100.0),
+    @moon_ta.Candle::new(10.1, 10.4, 10.0, 10.3, 100.0),
+    @moon_ta.Candle::new(10.3, 11.2, 10.2, 11.0, 200.0),
+    @moon_ta.Candle::new(11.0, 11.5, 10.9, 11.4, 200.0),
+    @moon_ta.Candle::new(11.4, 11.4, 9.4, 9.5, 300.0),
+  ]
+  let dc = @moon_ta.donchian_breakout_signals(candles, 3, 2)
+  assert_eq(dc.length(), 6)
+  assert_eq(dc[3], @moon_ta.Signal::Buy)
+  assert_eq(dc[5], @moon_ta.Signal::Sell)
+
+  let cfg = @moon_ta.ExecutionConfig::default()
+  let rows = @moon_ta.compare_strategies(candles, [
+    { name: "Buy & Hold", signals: @moon_ta.buy_and_hold_signals(6), config: cfg },
+    { name: "Donchian(3,2)", signals: dc, config: cfg },
+  ])
+  assert_eq(rows.length(), 2)
+  assert_true(rows[0].report.sharpe_ratio >= rows[1].report.sharpe_ratio)
+  assert_true(rows[0].final_equity > 0.0)
+}

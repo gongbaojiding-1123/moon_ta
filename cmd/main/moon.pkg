@@ -1,5 +1,5 @@
 import {
-  "moon_ta_author/moon_ta" @ta,
+  "gongbaojiding_1123/moon_ta" @ta,
 }
 
 pkgtype(kind: "executable")

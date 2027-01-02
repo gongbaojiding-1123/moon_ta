@@ -19,6 +19,23 @@
 | **事件驱动撮合引擎（`execution.mbt`）** | ❌ | ✅ 双边手续费（bps）、滑点、止损/止盈、`T+1` 交易限制、逐笔 `TradeRecord` 与退出原因 |
 | **组合风控与仓位（`risk.mbt`）** | ❌ | ✅ `Sortino`、`Calmar`、最大回撤持续期（bars）、最大连亏、期望收益、分数凯利仓位 `kelly_fraction`、ATR 波动率目标仓位 `volatility_target_size` |
 | **防过拟合滚动验证（`walk_forward.mbt`）** | ❌ | ✅ 严格时间顺序 `Walk-Forward` 训练集寻优 + 样本外测试集评估 |
+| **零依赖 OHLCV CSV 解析（`csv.mbt`）** | ❌ | ✅ 纯 MoonBit 解析真实日线 CSV（`parse_ohlcv_csv`），跨 `wasm-gc`/JS/native 运行 |
+| **多策略横向对比基准（`benchmark.mbt`）** | ❌ | ✅ 内置 `Buy & Hold`、`Donchian` 突破与 `compare_strategies` 按 Sharpe 自动排名 |
+
+---
+
+## 真实 A 股基准测试（SZ.000027，2026-07-08 ~ 2026-12-30，120 日线）
+
+在 A 股 `T+1`、双边手续费 `5bps`、滑点 `5bps` 条件下，`moon run cmd/main` 直接解析内嵌真实 CSV 并输出多策略对比：
+
+| Rank | Strategy | Return% | MaxDD% | Sharpe | Sortino | Trades | Fees |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| #1 | `RSI(14) 40/60 + VolTgt` | **7.22%** | **5.8%** | **0.0949** | **0.1449** | 2 | 0.0015 |
+| #2 | `Buy & Hold` | 3.82% | 9.1% | 0.0329 | 0.0497 | 1 | 0.0005 |
+| #3 | `SMA(5,20) Crossover` | -4.62% | 7.29% | -0.0698 | -0.0891 | 5 | 0.0043 |
+| #4 | `Donchian(10,5) Breakout` | -9.48% | 10.9% | -0.1221 | -0.1467 | 3 | 0.0028 |
+
+完整 260 日线数据位于 [`data/a_share_000027.csv`](data/a_share_000027.csv)（`2025-12-05 ~ 2026-12-30`）。
 
 ---
 
@@ -63,10 +80,13 @@ moon_ta/
 ├── execution.mbt           # 事件驱动撮合引擎（手续费/滑点/止损止盈/T+1）
 ├── risk.mbt                # 风控分析（Sortino/Calmar/回撤期）与仓位管理（Kelly/ATR）
 ├── walk_forward.mbt        # Walk-Forward 滚动样本外防过拟合验证
+├── csv.mbt                 # 零依赖 OHLCV CSV 解析器
+├── benchmark.mbt           # 多策略横向对比与 Donchian 突破基准
+├── data/a_share_000027.csv # 真实 A 股 SZ.000027 260 日线样本数据
 ├── types.mbt               # 基础数据结构（Candle, Signal, BacktestStats 等）
 ├── ma.mbt / momentum.mbt / volatility.mbt / volume.mbt / strategy.mbt  # 零依赖内置参考实现
-├── ta_test.mbt             # 16 项单元测试（含适配器、撮合成本、止损止盈、风控与滚动验证）
-├── cmd/main/               # 端到端实战案例 CLI（外部指标接入 + Walk-Forward 验证）
+├── ta_test.mbt             # 18 项单元测试（含适配器、撮合、风控、滚动验证、CSV 与基准对比）
+├── cmd/main/               # 端到端实战案例 CLI（外部指标接入 + Walk-Forward + 真实 A 股基准）
 └── .github/workflows/ci.yml# GitHub Actions 全绿 CI
 ```
 

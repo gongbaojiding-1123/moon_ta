@@ -84,4 +84,71 @@ fn main {
   println(
     "Position Sizing : Kelly(0.55, 2:1)=\{round2(k * 100.0)}% | VolTarget=\{round2(vt * 100.0)}%",
   )
+
+  // Case 3: Real A-share (SZ.000027) CSV parsing + multi-strategy comparison benchmark
+  let csv_bars = @ta.parse_ohlcv_csv(a_share_000027_csv)
+  let real_candles = @ta.csv_bars_to_candles(csv_bars)
+  let real_closes = @ta.closes(real_candles)
+  let real_atr = @ta.atr(real_candles, 14)
+  let mut last_atr = 0.0
+  for i = real_atr.length() - 1; i >= 0; i = i - 1 {
+    match real_atr[i] {
+      Some(v) => {
+        last_atr = v
+        break
+      }
+      None => ()
+    }
+  }
+  let last_close = real_closes[real_closes.length() - 1]
+  let vol_pos = @ta.volatility_target_size(last_atr, last_close, 0.015, 1.0)
+  let vol_cfg : @ta.ExecutionConfig = {
+    commission_bps: cfg.commission_bps,
+    slippage_bps: cfg.slippage_bps,
+    stop_loss_pct: cfg.stop_loss_pct,
+    take_profit_pct: cfg.take_profit_pct,
+    t_plus_one: cfg.t_plus_one,
+    position_fraction: vol_pos,
+  }
+  let specs : Array[@ta.StrategySpec] = [
+    {
+      name: "Buy & Hold",
+      signals: @ta.buy_and_hold_signals(real_candles.length()),
+      config: cfg,
+    },
+    {
+      name: "SMA(5,20) Crossover",
+      signals: @ta.sma_crossover_signals(real_closes, 5, 20),
+      config: cfg,
+    },
+    {
+      name: "Donchian(10,5) Breakout",
+      signals: @ta.donchian_breakout_signals(real_candles, 10, 5),
+      config: cfg,
+    },
+    {
+      name: "RSI(14) 40/60 + VolTgt",
+      signals: @ta.threshold_signals(@ta.rsi(real_closes, 14), 40.0, 60.0),
+      config: vol_cfg,
+    },
+  ]
+  let rows = @ta.compare_strategies(real_candles, specs)
+  let start_date = csv_bars[0].date
+  let end_date = csv_bars[csv_bars.length() - 1].date
+  println(
+    "=== Case 3: Real A-Share (SZ.000027) Multi-Strategy Benchmark ===",
+  )
+  println(
+    "Data            : \{start_date} .. \{end_date} (\{real_candles.length()} bars) | T+1=true | VolTarget pos=\{round2(vol_pos * 100.0)}%",
+  )
+  println(
+    "Rank | Strategy                | Return% | MaxDD% | Sharpe  | Sortino | Trades | Fees",
+  )
+  for i = 0; i < rows.length(); i = i + 1 {
+    let r = rows[i]
+    let rep = r.report
+    println(
+      "  #\{i + 1} | \{r.name} | \{round2(rep.total_return * 100.0)}% | \{round2(rep.max_drawdown * 100.0)}% | \{round4(rep.sharpe_ratio)} | \{round4(rep.sortino_ratio)} | \{rep.total_trades} | \{round4(rep.total_fees)}",
+    )
+  }
 }
